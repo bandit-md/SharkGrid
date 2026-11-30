@@ -1,0 +1,15 @@
+{
+  "name": "sharkgrid",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-assisted trading research: indicator generator, charts, signals, backtesting and Pine Script export.",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --env-file-if-exists=.env --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "admin": "node --env-file-if-exists=.env scripts/admin.js",
+    "stripe:setup": "node --env-file-if-exists=.env scripts/stripe-setup.js"
+  }
+}
