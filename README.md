@@ -17,7 +17,7 @@ Password reset (no email service yet): `npm run admin -- reset-password user@exa
 
 ## What works without keys
 
-Charts and market data, the rule-based generator, chart read-out, signals, backtests, Pine export (paid plans), library, admin.
+Charts and market data, the rule-based generator, chart read-out, signals, backtests, Monte Carlo, optimiser (paid plans), market scanner, Pine export (paid plans), library, admin.
 
 - `ANTHROPIC_API_KEY` enables AI generation, chat and Pine debugging (costs credits).
 - Stripe keys enable payments. Without them nobody can upgrade.
@@ -50,7 +50,7 @@ Put it behind HTTPS (set `TRUST_PROXY=1` behind a reverse proxy) and back up the
 
 ## Limits and launch checklist
 
-- [ ] Verify live market data from your host (not exercised against the real exchanges during the build).
+- [ ] Verify live market data from your host (response formats match real samples; end-to-end fetching from your server is untested).
 - [ ] Compile exported Pine in TradingView for each indicator you rely on. The in-app check is static only. TradingView results will differ somewhat (fills, feed, history, stop timing on the entry bar).
 - [ ] Run a full Stripe test-mode purchase, upgrade, cancellation and webhook cycle.
 - [ ] Make one real AI generation, chat and debug call.

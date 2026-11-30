@@ -7,6 +7,8 @@ import { parseIdea } from '../shared/parser.js';
 import { toPine, lintPine } from '../shared/pine.js';
 import { analyse, explain } from '../shared/analysis.js';
 import { fakeCandles } from './fixtures.js';
+import { splitTest, monteCarlo } from '../shared/backtest.js';
+import { optimise } from '../shared/optimise.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const bar = (o, h, l, c, i) => ({ time: i * 3600_000, open: o, high: h, low: l, close: c, volume: 1 });
@@ -105,4 +107,45 @@ test('linter finds common errors', () => {
 
 test('analysis produces a readable summary', () => {
   assert.match(explain(analyse(fakeCandles(400)), 'BTCUSDT', '1h'), /Trend:/);
+});
+
+test('parser refuses qualifiers it cannot express', () => {
+  for (const q of ['price is 5% above the 50 EMA', 'RSI is below 30 for 3 candles', 'EMA 9 is above EMA 21 after a pullback', 'RSI crosses above 30 on BTC'])
+    assert.equal(parseIdea(`Buy when ${q}`).ok, false, q);
+});
+
+test('reward:risk without a stop is rejected, not ignored', () => {
+  assert.equal(parseIdea('Buy when RSI below 30. 3R target').ok, false);
+});
+
+test('Pine percent stops are measured from the fill price', () => {
+  const code = toPine({ long: { entry: { op: '>', a: 'close', b: 1 } }, risk: { stopPct: 2, rewardRisk: 2 } });
+  assert.match(code, /stop=strategy.position_avg_price - strategy.position_avg_price \* 0.02/);
+  assert.doesNotMatch(code, /riskDist/);
+});
+
+test('out-of-sample period keeps indicator warm-up', () => {
+  const c = fakeCandles(900);
+  const s = validate({ indicators: [{ id: 'e', type: 'ema', params: { length: 200 } }], long: { entry: { op: '>', a: 'close', b: 'e' }, exit: { op: '<', a: 'close', b: 'e' } } });
+  const out = splitTest(s, c).outOfSample;
+  assert.equal(out.bars, 270);
+  assert.deepEqual(out, backtest(s, c, { from: 630 }).metrics);
+});
+
+test('optimiser ranks on in-sample data only', () => {
+  const c = fakeCandles(1500), spec = parseIdea('Buy when EMA 5 crosses above EMA 20. Sell when EMA 5 crosses below EMA 20').spec;
+  const ranges = [{ key: 'ema_5.length', min: 3, max: 12, steps: 4 }];
+  const r = optimise(spec, c, ranges);
+  assert.equal(r.tested, 4);
+  const changed = c.map((k, i) => i < 1050 ? k : { ...k, open: 50, close: 50, high: 51, low: 49 });
+  assert.deepEqual(optimise(spec, changed, ranges).results.map(x => x.settings), r.results.map(x => x.settings));
+  assert.throws(() => optimise(spec, c, [{ key: 'risk.__proto__', min: 1, max: 2 }]));
+});
+
+test('Monte Carlo is repeatable and needs enough trades', () => {
+  const trades = Array.from({ length: 20 }, (_, i) => ({ returnPct: i % 2 ? 3 : -1 }));
+  const m = monteCarlo(trades);
+  assert.deepEqual(m, monteCarlo(trades));
+  assert.ok(m.returnLow <= m.returnMedian && m.returnMedian <= m.returnHigh);
+  assert.equal(monteCarlo(trades.slice(0, 5)), null);
 });

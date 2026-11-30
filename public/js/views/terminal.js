@@ -95,6 +95,20 @@ export function terminal() {
     catch (e) { history.pop(); question.value = q; throw e; }
   });
 
+  // Position sizing: how many units lose exactly the chosen risk if the stop is hit.
+  const size = h('div.msg', 'Enter your figures.');
+  const field = label => h('input', { type: 'number', step: 'any', min: 0, 'aria-label': label, oninput: () => calc() });
+  const account = field('Account size'), riskPct = field('Risk percent'), entry = field('Entry price'), stop = field('Stop price');
+  const calc = () => {
+    const [a, r, e, s] = [account, riskPct, entry, stop].map(x => Number(x.value));
+    if (!(a > 0 && r > 0 && r <= 100 && e > 0 && s > 0 && e !== s)) return void (size.textContent = 'Enter your figures.');
+    const units = a * r / 100 / Math.abs(e - s), value = units * e;
+    size.textContent = `${e > s ? 'Long' : 'Short'}: ${+units.toPrecision(5)} units, position ${fix(value)}, at risk ${fix(a * r / 100)} (before fees and slippage).${value > a ? ` Needs ${fix(value / a, 1)}× leverage, which magnifies losses.` : ''}`;
+  };
+  const sizer = h('div.glass.card.stack', h('h3', 'Position size calculator'),
+    h('div.grid', { style: 'grid-template-columns:1fr 1fr' }, h('label', 'Account', account), h('label', 'Risk %', riskPct), h('label', 'Entry', entry), h('label', 'Stop', stop)),
+    action('Use last price', async () => { if (!data) throw new Error('No price loaded yet.'); entry.value = data.candles.at(-1).close; calc(); }), size);
+
   const el = h('main.stack',
     h('div.glass.card.row.between',
       h('div.row', select(symbol, c.symbols, v => { symbol = v; changed(); }, { style: 'width:auto', 'aria-label': 'Symbol' }), last, change, status),
@@ -110,9 +124,9 @@ export function terminal() {
           legend, box, tvBox,
           h('p.mute.small', 'Dashed lines: recent support/resistance. TradingView tab is their hosted widget; to run your own script there, export Pine from the Studio and paste it into the Pine Editor.')),
         h('div.glass.card.stack', h('h3', 'Signals on closed bars'), feed)),
-      h('div.glass.card.stack', h('div.row.between', h('h3', 'Chart assistant'), h('span.tag', c.ai ? 'AI available' : 'Rule-based')),
+      h('div.stack', h('div.glass.card.stack', h('div.row.between', h('h3', 'Chart assistant'), h('span.tag', c.ai ? 'AI available' : 'Rule-based')),
         user ? [read, chat, c.ai ? [question, ask] : h('p.mute.small', 'Conversational AI is not enabled on this server.')] : h('a.btn.primary', { href: '/register' }, 'Create a free account to use'),
-        h('p.mute.small', 'Signals and commentary are not financial advice.'))));
+        h('p.mute.small', 'Signals and commentary are not financial advice.')), sizer)));
   el.cleanup = () => { alive = false; clearTimeout(timer); clearInterval(mtfTimer); chart?.destroy(); };
   return el;
 }

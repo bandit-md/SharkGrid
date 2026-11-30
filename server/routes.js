@@ -10,10 +10,12 @@ import * as billing from './stripe.js';
 import { config } from './config.js';
 import { stats } from './admin.js';
 import { validate, evaluate, StrategyError } from '../shared/strategy.js';
-import { backtest, splitTest, warnings } from '../shared/backtest.js';
+import { backtest, splitTest, warnings, monteCarlo } from '../shared/backtest.js';
 import { parseIdea } from '../shared/parser.js';
 import { toPine, lintPine } from '../shared/pine.js';
 import { analyse, explain, trend } from '../shared/analysis.js';
+
+import { optimise } from '../shared/optimise.js';
 
 export const routes = [];
 // opts: auth ('user'|'admin'), raw (Buffer body, no origin check)
@@ -113,10 +115,49 @@ route('POST', '/api/backtest', USER, async ({ user, body }) => {
   track('activated', user.id);
   const step = Math.max(1, Math.ceil(r.equity.length / 800));
   return {
-    metrics: r.metrics, split, warnings: warnings(r.metrics, split), options: opts, source: data.source,
+    metrics: r.metrics, split, warnings: warnings(r.metrics, split), monteCarlo: monteCarlo(r.trades), options: opts, source: data.source,
     from: c[0].time, to: c.at(-1).time, requestedBars: bars,
     trades: r.trades.slice(-500), equity: r.equity.filter((_, i) => i % step === 0 || i === r.equity.length - 1),
   };
+});
+
+route('POST', '/api/optimise', USER, async ({ user, body }) => {
+  const plan = planOf(user.id);
+  if (!plan.optimise) throw new HttpError(402, 'The optimiser is included in Pro and Elite.', { upgrade: true });
+  rateLimit(`opt:${user.id}`, 6, 60_000);
+  const spec = specOf(body.spec);
+  allowInterval(plan, body.interval);
+  // Capped so one search cannot stall the server for other users.
+  const bars = Math.min(5000, plan.bars, Math.max(500, parseInt(body.bars, 10) || 3000));
+  const data = await market.candles(body.symbol, body.interval, bars + 1);
+  const c = enoughData(market.closedOnly(data)).slice(-bars);
+  const cost = (v, d) => Number.isFinite(+v) && v !== '' && v != null ? Math.min(5, Math.max(0, +v)) : d;
+  try { return { ...optimise(spec, c, body.ranges, { feePct: cost(body.feePct, 0.1), slippagePct: cost(body.slippagePct, 0.05) }), bars: c.length, source: data.source }; }
+  catch (e) { if (e instanceof StrategyError) throw new HttpError(400, e.message); throw e; }
+});
+
+// Runs one strategy across several markets and reports the latest closed-bar signal.
+route('POST', '/api/scan', USER, async ({ user, body }) => {
+  rateLimit(`scan:${user.id}`, 6, 60_000);
+  const plan = planOf(user.id), spec = specOf(body.spec);
+  allowInterval(plan, body.interval);
+  const queue = market.SYMBOLS.slice(0, plan.scan), rows = [];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let symbol; (symbol = queue.shift());) {
+      try {
+        const data = await market.candles(symbol, body.interval, 500);
+        const c = enoughData(market.closedOnly(data)), s = evaluate(spec, c);
+        let signal = null;
+        for (let i = c.length - 1; i >= 0 && !signal; i--) {
+          const type = ['longEntry', 'shortEntry', 'longExit', 'shortExit'].find(t => s[t][i]);
+          if (type) signal = { type, barsAgo: c.length - 1 - i, time: c[i].time };
+        }
+        rows.push({ symbol, price: c.at(-1).close, trend: trend(c).label, signal, source: data.source, stale: data.stale });
+      } catch { rows.push({ symbol, error: 'Data unavailable' }); }
+    }
+  }));
+  rows.sort((a, b) => (a.signal?.barsAgo ?? 1e9) - (b.signal?.barsAgo ?? 1e9) || a.symbol.localeCompare(b.symbol));
+  return { rows, scanned: rows.length, total: market.SYMBOLS.length };
 });
 
 async function metered(user, kind, fn) {

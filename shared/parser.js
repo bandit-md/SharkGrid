@@ -2,6 +2,11 @@
 // Anything it cannot understand is reported back, never silently dropped.
 import { validate } from './strategy.js';
 
+// Every word in a clause must be one the engine understands. Otherwise a qualifier such as
+// "for 3 candles", "5% above" or "after a pullback" would be dropped silently.
+const KNOWN = new Set(('a above adx an and at average avg band bands bar bars basis bb bearish below beneath bollinger break breakout breaks bullish buy by candle candles close closes closing cross crosses crossing crossover crossunder current day days down drop drops ema enter enters exceeds fall falls flip flips go goes going greater high highest hist histogram hit hits is its last less level line long low lower lowest macd market mean mid middle more move moves of on out over overbought oversold past period periods previous price reach reaches rise rises rsi sell short signal sma spike st stoch stochastic super supertrend surge tag tags than the then to touch touches trend turn turns under up upper volume volumes vwap when zero k d direction becomes become gets get moving above-average').split(' '));
+const understood = c => (c.match(/[a-z%]+(?:-[a-z]+)?/g) || []).every(w => KNOWN.has(w));
+
 export function parseIdea(text) {
   const inds = new Map(), unread = [], notes = [];
   const add = (type, params, id) => { if (!inds.has(id)) inds.set(id, { id, type, params }); return id; };
@@ -27,6 +32,7 @@ export function parseIdea(text) {
   const isCross = c => /cross|breaks?\b|turns?\b|flips?\b|moves? (back )?(above|below)/.test(c);
 
   const clause = c => {
+    if (!understood(c)) return null;
     const d = dirWord(c), cross = isCross(c);
     const op = cross ? (d === 'down' ? 'crossunder' : 'crossover') : (d === 'down' ? '<' : '>');
     // Qualifiers this engine cannot express: refuse the clause rather than drop the qualifier.

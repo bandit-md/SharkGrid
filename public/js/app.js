@@ -4,12 +4,13 @@ import { landing, pricing, authView, legal } from './views/public.js';
 import { terminal } from './views/terminal.js';
 import { studio } from './views/studio.js';
 import { backtestView } from './views/backtest.js';
+import { scanner } from './views/scanner.js';
 import { library, account, admin } from './views/account.js';
 
 const routes = {
   '/': [landing], '/pricing': [pricing], '/login': [() => authView('login')], '/register': [() => authView('register')],
   '/risk': [() => legal('risk')], '/terms': [() => legal('terms')], '/privacy': [() => legal('privacy')],
-  '/app': [terminal], '/app/studio': [studio, true], '/app/backtest': [backtestView, true], '/app/library': [library, true],
+  '/app': [terminal], '/app/studio': [studio, true], '/app/backtest': [backtestView, true], '/app/library': [library, true], '/app/scanner': [scanner, true],
   '/app/account': [account, true], '/app/billing': [account, true], '/app/admin': [admin, true],
 };
 const root = document.getElementById('root');
@@ -26,7 +27,7 @@ function render() {
   if (route[1] && !state.user) { history.replaceState(null, '', '/login'); path = '/login'; route = routes[path]; }
   view?.cleanup?.();
   const u = state.user;
-  const links = [['/app', 'Terminal'], ...(u ? [['/app/studio', 'Studio'], ['/app/backtest', 'Backtest'], ['/app/library', 'Library'], ['/app/account', 'Account']] : []), ['/pricing', 'Pricing'], ...(u?.role === 'admin' ? [['/app/admin', 'Admin']] : [])];
+  const links = [['/app', 'Terminal'], ...(u ? [['/app/studio', 'Studio'], ['/app/backtest', 'Backtest'], ['/app/scanner', 'Scanner'], ['/app/library', 'Library'], ['/app/account', 'Account']] : []), ['/pricing', 'Pricing'], ...(u?.role === 'admin' ? [['/app/admin', 'Admin']] : [])];
   view = route[0]();
   root.replaceChildren(
     h('header.top', h('a.brand', { href: '/' }, h('img', { src: '/favicon.svg', alt: '' }), 'SHARKGRID'),

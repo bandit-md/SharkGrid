@@ -102,6 +102,12 @@ test('AI credits are charged once, refunded on failure and capped', async () => 
   assert.deepEqual(both.map(r => r.status).sort(), [200, 402]);
 });
 
+test('scanner and optimiser respect plan limits', async () => {
+  const scan = await a('/api/scan', 'POST', { spec, interval: '1h' });
+  assert.equal(scan.data.rows.length, 3);
+  assert.equal((await a('/api/optimise', 'POST', { spec, interval: '1h', symbol: 'BTCUSDT' })).status, 402);
+});
+
 test('Stripe webhooks drive plans, packs and MRR', async () => {
   assert.equal((await a('/api/billing/checkout', 'POST', { item: 'pro_year' })).data.url, 'https://checkout.example/s');
   const sub = { id: 'evt_1', type: 'customer.subscription.created', data: { object: { id: 'sub_1' } } };
@@ -110,6 +116,9 @@ test('Stripe webhooks drive plans, packs and MRR', async () => {
   assert.equal((await hook(sub)).status, 200); await hook(sub);
   assert.equal((await a('/api/me')).data.user.plan.key, 'pro');
   assert.equal((await a('/api/pine', 'POST', { spec })).status, 200);
+  const opt = await a('/api/optimise', 'POST', { spec, interval: '1h', symbol: 'BTCUSDT', ranges: [{ key: 'e.length', min: 10, max: 40, steps: 4 }] });
+  assert.equal(opt.status, 200); assert.equal(opt.data.tested, 4);
+  assert.equal((await a('/api/scan', 'POST', { spec, interval: '1h' })).data.rows.length, 12);
   assert.equal((await a('/api/billing/checkout', 'POST', { item: 'pro_year' })).data.url, 'https://portal.example/p');
   const before = (await a('/api/me')).data.user.credits.bonus;
   const pack = id => ({ id, type: 'checkout.session.completed', data: { object: { id: 'cs_1', mode: 'payment', payment_status: 'paid', customer: 'cus_1', amount_total: 900, metadata: { item: 'credits_100' } } } });

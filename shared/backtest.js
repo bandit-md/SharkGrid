@@ -9,6 +9,9 @@ import { atr } from './indicators.js';
 export function backtest(spec, candles, opts = {}) {
   const capital = opts.capital ?? 10000;
   const fee = (opts.feePct ?? 0.1) / 100, slip = (opts.slippagePct ?? 0.05) / 100;
+  // from/to limit the TRADED window; indicators still warm up on all earlier bars.
+  const from = opts.from ?? 0, to = opts.to ?? candles.length;
+  if (to < candles.length) candles = candles.slice(0, to);
   const sig = evaluate(spec, candles);
   const a = atr(candles, spec.risk.atrLength);
   const trades = [], equity = [];
@@ -45,9 +48,9 @@ export function backtest(spec, candles, opts = {}) {
     cash -= entryFee;
   };
 
-  for (let i = 0; i < candles.length; i++) {
+  for (let i = from; i < candles.length; i++) {
     const k = candles[i], p = i - 1;
-    if (i) {
+    if (i > from) {
       if (pos) {
         const exit = pos.side === 1 ? sig.longExit[p] || sig.shortEntry[p] : sig.shortExit[p] || sig.longEntry[p];
         if (exit) close(i, k.open, 'signal');
@@ -69,7 +72,7 @@ export function backtest(spec, candles, opts = {}) {
     const open$ = pos ? pos.side * (k.close - pos.entry) * pos.qty : 0;
     equity.push({ time: k.time, value: cash + open$ });
   }
-  return { metrics: metrics(trades, equity, candles, capital, barsIn), trades, equity };
+  return { metrics: metrics(trades, equity, candles.slice(from), capital, barsIn), trades, equity };
 }
 
 export function metrics(trades, equity, candles, capital, barsIn) {
@@ -110,8 +113,8 @@ export function metrics(trades, equity, candles, capital, barsIn) {
 export function splitTest(spec, candles, opts) {
   const cut = Math.floor(candles.length * 0.7);
   return {
-    inSample: backtest(spec, candles.slice(0, cut), opts).metrics,
-    outOfSample: backtest(spec, candles.slice(cut), opts).metrics,
+    inSample: backtest(spec, candles, { ...opts, to: cut }).metrics,
+    outOfSample: backtest(spec, candles, { ...opts, from: cut }).metrics,
   };
 }
 
@@ -122,4 +125,23 @@ export function warnings(m, split) {
   if (m.maxDrawdownPct > 30) w.push(`Peak-to-trough loss reached ${m.maxDrawdownPct.toFixed(1)}%.`);
   if (split && split.inSample.returnPct > 0 && split.outOfSample.returnPct <= 0) w.push('Profitable in the first 70% of data but not in the last 30%: possible overfitting or regime change.');
   return w;
+}
+
+// Resamples the trade returns with replacement to show how much of a result could be order
+// and luck. Assumes trades are independent and measures drawdown only at trade closes.
+export function monteCarlo(trades, runs = 1000) {
+  if (trades.length < 10) return null;
+  let seed = 12345;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const finals = [], drawdowns = [];
+  for (let r = 0; r < runs; r++) {
+    let equity = 1, peak = 1, dd = 0;
+    for (let i = 0; i < trades.length; i++) {
+      equity *= Math.max(0, 1 + trades[Math.floor(random() * trades.length)].returnPct / 100);
+      peak = Math.max(peak, equity); dd = Math.max(dd, 1 - equity / peak);
+    }
+    finals.push((equity - 1) * 100); drawdowns.push(dd * 100);
+  }
+  const q = (list, p) => list.sort((a, b) => a - b)[Math.floor(p * (list.length - 1))];
+  return { runs, returnLow: q(finals, 0.05), returnMedian: q(finals, 0.5), returnHigh: q(finals, 0.95), drawdownHigh: q(drawdowns, 0.95), lossChance: finals.filter(v => v < 0).length / runs * 100 };
 }

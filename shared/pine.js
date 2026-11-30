@@ -59,17 +59,18 @@ export function toPine(input, kind = 'strategy') {
   if (useS) out.push('plotshape(shortEntry, "Sell", shape.triangledown, location.abovebar, color.red, size=size.small)');
   const r = s.risk;
   if (kind === 'strategy') {
-    const dist = r.stopAtr ? `ta.atr(${r.atrLength}) * ${r.stopAtr}` : r.stopPct ? `close * ${r.stopPct / 100}` : null;
+    // ATR distance is frozen on the signal bar; a percent stop is measured from the fill price.
+    const dist = r.stopAtr ? 'riskDist' : r.stopPct ? `strategy.position_avg_price * ${r.stopPct / 100}` : null;
     out.push('');
-    if (dist) out.push(`atrNow = ${dist}`, 'var float riskDist = na', 'if (longEntry and strategy.position_size <= 0) or (shortEntry and strategy.position_size >= 0)', '    riskDist := atrNow', '');
+    if (r.stopAtr) out.push(`atrNow = ta.atr(${r.atrLength}) * ${r.stopAtr}`, 'var float riskDist = na', 'if (longEntry and strategy.position_size <= 0) or (shortEntry and strategy.position_size >= 0)', '    riskDist := atrNow', '');
     if (useL) out.push('if longEntry and not shortEntry', '    strategy.entry("Long", strategy.long)', 'if longExit', '    strategy.close("Long")');
     if (useS) out.push('if shortEntry and not longEntry', '    strategy.entry("Short", strategy.short)', 'if shortExit', '    strategy.close("Short")');
-    const target = dist && r.rewardRisk ? `riskDist * ${r.rewardRisk}` : r.targetPct ? `strategy.position_avg_price * ${r.targetPct / 100}` : null;
+    const target = dist && r.rewardRisk ? `${dist} * ${r.rewardRisk}` : r.targetPct ? `strategy.position_avg_price * ${r.targetPct / 100}` : null;
     if (dist || target) {
       for (const [on, name, sign, cmp] of [[useL, 'Long', 1, '>'], [useS, 'Short', -1, '<']]) {
         if (!on) continue;
         const args = [];
-        if (dist) args.push(`stop=strategy.position_avg_price ${sign === 1 ? '-' : '+'} riskDist`);
+        if (dist) args.push(`stop=strategy.position_avg_price ${sign === 1 ? '-' : '+'} ${dist}`);
         if (target) args.push(`limit=strategy.position_avg_price ${sign === 1 ? '+' : '-'} ${target}`);
         out.push(`if strategy.position_size ${cmp} 0`, `    strategy.exit("${name} risk", "${name}", ${args.join(', ')})`);
       }

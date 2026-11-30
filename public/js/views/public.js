@@ -7,6 +7,7 @@ const FEATURES = [
   ['Pine Script studio', 'Export Pine v6 strategies and indicators, edit them, run static checks and get AI-assisted debugging.'],
   ['Real exchange data', 'Candles come from Binance, with Coinbase as fallback. If no feed responds you see an error, never invented prices.'],
   ['Honest backtests', 'Next-bar fills, fees, slippage, stop-first assumption and an in-sample / out-of-sample split.'],
+  ['Optimiser and scanner', 'Search settings on one slice of history, check them on unseen data, then scan markets for fresh signals.'],
   ['Signals and multi-timeframe', 'Entry and exit markers on closed bars, with trend read-outs across 15m, 1h, 4h and 1d.'],
   ['Chart assistant', 'Trend, momentum, volatility, candle shapes and support/resistance, explained with ideas to test next.'],
 ];
@@ -22,7 +23,7 @@ export function plans(compact) {
       return h('div.glass.card.price', { class: key === 'pro' ? 'hot' : '' },
         h('div.row.between', h('h3', p.name), current ? h('span.tag.up', 'Your plan') : key === 'pro' && h('span.tag', 'Recommended')),
         h('div', h('b', money(yearly ? p.year : p.month, c.currency)), h('span.mute', key === 'free' ? ' forever' : yearly ? ' / year' : ' / month')),
-        h('ul', [`${p.credits.toLocaleString()} AI credits each month`, `${p.saved} saved strategies`, `Backtests up to ${p.bars.toLocaleString()} bars`, `Timeframes: ${p.intervals.join(', ')}`, p.export ? 'Pine Script export' : 'Free rule-based generator', 'Multi-timeframe trend view'].map(t => h('li', t))),
+        h('ul', [`${p.credits.toLocaleString()} AI credits each month`, `${p.saved} saved strategies`, `Backtests up to ${p.bars.toLocaleString()} bars`, `Timeframes: ${p.intervals.join(', ')}`, p.export ? 'Pine Script export' : 'Free rule-based generator', `Market scanner: ${p.scan} pairs`, p.optimise ? 'Parameter optimiser' : 'Multi-timeframe trend view'].map(t => h('li', t))),
         key === 'free' ? h('a.btn', { href: user ? '/app' : '/register' }, user ? 'Open terminal' : 'Start free')
           : !user ? h('a.btn.primary', { href: '/register' }, `Choose ${p.name}`)
           : action(!c.billing ? 'Billing not yet enabled' : user.plan.key !== 'free' ? 'Manage in billing portal' : `Upgrade to ${p.name}`, async () => { location.href = (await api('/api/billing/checkout', 'POST', { item })).url; }, 'primary'));

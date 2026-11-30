@@ -44,7 +44,7 @@ export async function serveStatic(req, res, pathname) {
   const shared = pathname.startsWith('/shared/');
   const base = join(ROOT, shared ? 'shared' : 'public');
   const rel = shared ? pathname.slice(8) : pathname.slice(1);
-  if (shared && !['indicators.js', 'strategy.js', 'analysis.js'].includes(rel)) throw new HttpError(404, 'Not found.');
+  if (shared && !['indicators.js', 'strategy.js', 'analysis.js', 'optimise.js', 'backtest.js'].includes(rel)) throw new HttpError(404, 'Not found.');
   let file = normalize(join(base, rel || 'index.html'));
   if (!file.startsWith(base + sep)) throw new HttpError(404, 'Not found.');
   let data;

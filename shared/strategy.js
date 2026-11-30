@@ -91,6 +91,7 @@ export function validate(input) {
     atrLength: opt(r.atrLength, 1, 200, 'ATR length') ?? 14,
   };
   if (!Number.isInteger(risk.atrLength)) fail('ATR length must be a whole number.');
+  if (risk.rewardRisk && !risk.stopPct && !risk.stopAtr) fail('A reward:risk target needs a stop (percent or ATR).');
   return { version: 1, name, direction, indicators, long, short, risk };
 }
 

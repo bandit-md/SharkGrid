@@ -12,6 +12,13 @@ export async function save(asCopy) {
   toast('Saved to your library.');
 }
 
+const TEMPLATES = [
+  ['Trend cross', 'Buy when EMA 20 crosses above EMA 50. Sell when EMA 20 crosses below EMA 50. 2 ATR stop.'],
+  ['Breakout', 'Buy when price closes above the 20 bar high with volume above average. 2 ATR stop, 3R target.'],
+  ['Mean reversion', 'Buy when RSI is below 30 and price touches the lower bollinger band. Sell when RSI rises above 55. Stop loss 3%.'],
+  ['Long / short', 'Buy when supertrend turns bullish. Close long when supertrend turns bearish. Short when supertrend turns bearish. Close short when supertrend turns bullish.'],
+];
+
 export function studio() {
   const { config: c } = state;
   const d = () => state.draft;
@@ -58,6 +65,7 @@ export function studio() {
     h('div.row.between', h('h2', 'Indicator studio'), h('div.row', h('span.tag', `${state.user.credits.total} AI credits`), action('New', async () => { setDraft(blank()); go('/app/studio'); }))),
     h('div.grid.g2',
       h('div.glass.card.stack', h('label', 'Describe your idea', idea),
+        h('div.row', h('span.mute.small', 'Templates:'), TEMPLATES.map(([name, text]) => h('button.btn', { type: 'button', onclick: () => { idea.value = text; setDraft({ idea: text }); } }, name))),
         h('div.row', action('Generate · free rules engine', () => generate('rules'), 'primary'),
           c.ai ? [action(`Generate with AI · ${c.costs.generate}`, () => generate('ai')), action(`Apply as change · ${c.costs.generate}`, () => { if (!d().spec) throw new Error('Generate a strategy first.'); return generate('ai', true); })] : h('span.mute.small', 'AI model generation is not enabled on this server.')),
         h('p.mute.small', 'The rules engine understands EMA/SMA, RSI, MACD, Bollinger, Supertrend, Stochastic, ADX, VWAP, volume, N-bar breakouts, and %/ATR/R risk settings.')),
